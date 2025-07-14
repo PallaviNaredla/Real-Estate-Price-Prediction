@@ -1,0 +1,212 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bangalore House Price Predictor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css"/>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Poppins', sans-serif;
+    }
+
+    body {
+      background: url('https://c.pxhere.com/images/4d/64/7f4f50fafdd17f9063aab8bd3447-1589007.jpg!d') center/cover no-repeat fixed;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 40px;
+      position: relative;
+    }
+
+    .container {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 30px;
+      max-width: 1200px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 25px;
+      padding: 40px;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    .form-box {
+      flex: 1;
+      min-width: 350px;
+      padding: 30px;
+      color: #a87d7d;
+    }
+
+    .form-box h1 {
+      margin-bottom: 25px;
+      font-size: 28px;
+      text-align: center;
+      color: #dc1644;
+      text-shadow: 0 0 5px rgba(0,0,0,0.5);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 500;
+      font-size: 15px;
+      color: #dc1644;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      margin-bottom: 20px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.2);
+      color: #854972;
+      font-size: 15px;
+      outline: none;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s ease;
+    }
+
+    input::placeholder {
+      color: #ede9e9;
+    }
+
+    input:focus {
+      background: rgba(255, 255, 255, 0.3);
+      box-shadow: 0 0 8px #00ffd5;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 600;
+      background: linear-gradient(135deg, #a05f90, #c82f34);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-shadow: 0 1px 1px rgba(0,0,0,0.3);
+    }
+
+    button:hover {
+      box-shadow: 0 0 15px #ceeaeb;
+      transform: scale(1.02);
+    }
+
+    .result {
+      margin-top: 20px;
+      font-size: 20px;
+      color: #386683;
+      font-weight: bold;
+      text-align: center;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    }
+
+    .map-box {
+      flex: 1;
+      min-width: 350px;
+      height: 500px;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      border-radius: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .container {
+        flex-direction: column;
+      }
+    }
+
+    .logout-btn {
+      position: absolute;
+      top: 20px;
+      right: 40px;
+      text-decoration: none;
+      color: white;
+      background: #dc1644;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-weight: 500;
+      transition: all 0.3s ease;
+    }
+
+    .logout-btn:hover {
+      background: #e52b2b;
+      box-shadow: 0 0 8px #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Logout Button -->
+  <a href="{% url 'logout' %}" class="logout-btn">Logout</a>
+
+  <div class="container">
+    <div class="form-box">
+      <h1>🏠 Bangalore House Price Predictor</h1>
+      <form method="POST">
+        {% csrf_token %}
+        <label>Total Square Feet</label>
+        <input type="number" name="sqft" placeholder="Enter area in sqft" required>
+
+        <label>BHK</label>
+        <input type="number" name="bhk" placeholder="No. of Bedrooms" required>
+
+        <label>Bathrooms</label>
+        <input type="number" name="bath" placeholder="No. of Bathrooms" required>
+
+        <label>Location (auto from map)</label>
+        <input type="text" name="location" id="location-input" placeholder="Click map to auto-fill" required>
+
+        <button type="submit">🔍 Predict Price</button>
+      </form>
+
+      {% if result %}
+        <div class="result">💰 Estimated Price: ₹ {{ result }} Lakhs</div>
+      {% endif %}
+    </div>
+
+    <div class="map-box">
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([12.9716, 77.5946], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    let marker;
+    map.on('click', function(e) {
+      if (marker) map.removeLayer(marker);
+      marker = L.marker(e.latlng).addTo(map);
+      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${e.latlng.lat}&lon=${e.latlng.lng}&format=json`)
+        .then(r => r.json())
+        .then(data => {
+          const address = data.address;
+          const loc = address.suburb || address.neighbourhood || address.village || address.town || address.city || data.display_name;
+          document.getElementById('location-input').value = loc;
+        });
+    });
+  </script>
+</body>
+</html>
